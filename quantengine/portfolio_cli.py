@@ -41,7 +41,12 @@ def _replay(args: argparse.Namespace) -> dict:
         panel = {}
         for name, path in _pairs(args.asset).items():
             with Path(path).open(encoding="utf-8-sig", newline="") as stream:
-                panel[name], signals[name] = read_csv(stream, with_targets=args.targets)
+                try:
+                    panel[name], signals[name] = read_csv(stream, with_targets=args.targets)
+                except (ValueError, csv.Error) as exc:
+                    if len(args.asset) == 1:
+                        raise
+                    raise ValueError(f"{name}: {exc}") from exc
 
     if args.targets or args.window is not None:
         if any(x is not None for x in (args.train, args.test, args.gap)):

@@ -31,7 +31,11 @@ def read_csv(stream: TextIO, *, with_targets: bool = True) -> tuple[tuple[Bar, .
         try:
             if None in row or None in row.values():
                 raise ValueError("unexpected number of columns")
-            time = datetime.fromisoformat(row["time"])
+            try:
+                time = datetime.fromisoformat(row["time"])
+            except ValueError:
+                # fromisoformat includes the original cell in its exception.
+                raise ValueError("invalid timestamp") from None
             prices = [number(row[key], key) for key in ("open", "high", "low", "close")]
             bar = Bar(time, *prices)
             if bars and bars[-1].time >= bar.time:

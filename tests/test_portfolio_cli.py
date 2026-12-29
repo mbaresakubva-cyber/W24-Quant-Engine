@@ -29,6 +29,7 @@ class PortfolioCLITests(unittest.TestCase):
         self.assertEqual(exit_code.exception.code, 2)
         self.assertIn("error:", errors.getvalue())
         self.assertNotIn("Traceback", errors.getvalue())
+        return errors.getvalue()
 
     def test_default_demo_is_reproducible(self):
         out = self.invoke("--demo", "--json")
@@ -71,6 +72,29 @@ class PortfolioCLITests(unittest.TestCase):
             self.assertEqual(float(d["summary"]["final_equity"]), 1080)
             self.assertEqual(float(d["reserve"]), 150)
             self.assertEqual([f["symbol"] for f in d["fills"]], ["ONE", "ONE"])
+
+    def test_second_asset_validation_errors_name_the_symbol_without_file_data(self):
+        with TemporaryDirectory() as tmp:
+            good, bad = Path(tmp, "first.csv"), Path(tmp, "private.csv")
+            good.write_text(SAMPLE, encoding="utf-8")
+            for broken, reason in (
+                (SAMPLE.replace(",target", ""), "missing columns: target"),
+                (SAMPLE.replace(",1\n", ",private-value\n"), "CSV line 2: target must be 0 or 1"),
+                (SAMPLE.replace("2025-01-02T00:00:00Z", "private-value"), "CSV line 3: invalid timestamp"),
+            ):
+                with self.subTest(reason=reason):
+                    bad.write_text(broken, encoding="utf-8")
+                    error = self.bad("--asset", f"GOOD={good}", "--asset", f"BAD={bad}", "--targets")
+                    self.assertIn(f"BAD: {reason}", error)
+                    self.assertNotIn(str(bad), error)
+                    self.assertNotIn("private-value", error)
+
+    def test_one_asset_keeps_the_unprefixed_error(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp, "single.csv")
+            path.write_text(SAMPLE.replace(",target", ""), encoding="utf-8")
+            error = self.bad("--asset", f"ONLY={path}", "--targets")
+            self.assertIn("error: missing columns: target", error)
 
     def test_complete_embedded_ledger_matches_cli(self):
         with TemporaryDirectory() as tmp:
